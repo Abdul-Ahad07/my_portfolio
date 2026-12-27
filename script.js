@@ -831,6 +831,7 @@ const toastKicker = $('#toastKicker');
 const toastTitle = $('#toastTitle');
 const toastText = $('#toastText');
 const walkBtn = $('#walkBtn');
+const roomPicker = $('#roomPicker');
 
 function showToast(kicker, title, text) {
   toastKicker.textContent = kicker;
@@ -868,12 +869,35 @@ let phase = 'intro1';
 let followVisitor = true;
 let escortToken = 0;
 
+function hidePicker() {
+  if (roomPicker) roomPicker.hidden = true;
+}
+
+/* receptionist asks the visitor where to go */
+function askRoom() {
+  phase = 'choose';
+  followVisitor = false;
+  hideToast();
+  setWalkBtn(null);
+  if (roomPicker) roomPicker.hidden = false;
+}
+
+if (roomPicker) {
+  roomPicker.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pick]');
+    if (!b) return;
+    hidePicker();
+    goToRoom(b.getAttribute('data-pick'));
+  });
+}
+
 function goToRoom(roomId) {
   const token = ++escortToken;
   const room = ROOMS[roomId];
   setActive(roomId);
   followVisitor = true;
   hideToast();
+  hidePicker();
   if (phase !== 'intro2') setWalkBtn(null);
 
   const rec = ROOMS.reception.stand;
@@ -950,6 +974,11 @@ function onVisitorArrive(token, roomId) {
     if (token !== escortToken) return;
     receptionist.group.rotation.y = 0;
   });
+
+  /* back at reception -> the receptionist asks where to go */
+  if (roomId === 'reception') {
+    setTimeout(() => { if (token === escortToken) askRoom(); }, 800);
+  }
 }
 
 /* nav + room menu */
@@ -1052,9 +1081,7 @@ function startIntro() {
 
   const vp = posOf(visitor);
   walkPath(visitor, findPath(vp[0], vp[1], ROOMS.reception.stand[0], ROOMS.reception.stand[1]), 2.8, () => {
-    phase = 'intro2';
-    setWalkBtn('Skip visit');
-    goToRoom('boss');
+    askRoom();
   });
 }
 
@@ -1063,9 +1090,7 @@ walkBtn.addEventListener('click', () => {
     escortToken++;
     stopWalk(visitor);
     visitor.group.position.set(ROOMS.reception.stand[0], 0, ROOMS.reception.stand[1]);
-    phase = 'intro2';
-    setWalkBtn('Skip visit');
-    goToRoom('boss');
+    askRoom();
   } else {
     escortToken++;
     stopWalk(visitor);
