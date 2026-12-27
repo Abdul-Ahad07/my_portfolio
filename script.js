@@ -35,10 +35,10 @@ function fitCamera() {
 
   let viewW, viewH;
   if (aspect < 1) {
-    viewW = 30;                 // portrait — show the width of a room
+    viewW = 30;
     viewH = viewW / aspect;
   } else {
-    viewH = 34;                 // landscape — show the height
+    viewH = 34;
     viewW = viewH * aspect;
   }
   camera.left = -viewW / 2;
@@ -119,12 +119,175 @@ function addBox(w, h, d, color, x, y, z, opts) {
 }
 
 /* ---------------------------------------------------------
+   NAVIGATION GRID  (A* pathfinding, so nobody walks through
+   walls, tables or chairs)
+   --------------------------------------------------------- */
+const CELL = 0.5;
+const GW = Math.round(36 / CELL);
+const GH = Math.round(42 / CELL);
+const navBlocked = new Uint8Array(GW * GH);
+
+function blockRect(x0, z0, x1, z1, margin) {
+  if (margin === undefined) margin = 0.45;
+  const cx0 = Math.max(0, Math.floor((Math.min(x0, x1) - margin) / CELL));
+  const cx1 = Math.min(GW - 1, Math.floor((Math.max(x0, x1) + margin) / CELL));
+  const cz0 = Math.max(0, Math.floor((Math.min(z0, z1) - margin) / CELL));
+  const cz1 = Math.min(GH - 1, Math.floor((Math.max(z0, z1) + margin) / CELL));
+  for (let z = cz0; z <= cz1; z++) {
+    for (let x = cx0; x <= cx1; x++) navBlocked[z * GW + x] = 1;
+  }
+}
+
+function cellOf(x, z) {
+  return [clamp(Math.floor(x / CELL), 0, GW - 1), clamp(Math.floor(z / CELL), 0, GH - 1)];
+}
+function isFree(cx, cz) {
+  return cx >= 0 && cz >= 0 && cx < GW && cz < GH && !navBlocked[cz * GW + cx];
+}
+function nearestFree(cx, cz) {
+  if (isFree(cx, cz)) return [cx, cz];
+  for (let r = 1; r < 14; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        if (isFree(cx + dx, cz + dz)) return [cx + dx, cz + dz];
+      }
+    }
+  }
+  return null;
+}
+
+function lineFree(x0, z0, x1, z1) {
+  const dist = Math.hypot(x1 - x0, z1 - z0);
+  const steps = Math.max(1, Math.ceil(dist / (CELL * 0.5)));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const cx = Math.floor((x0 + (x1 - x0) * t) / CELL);
+    const cz = Math.floor((z0 + (z1 - z0) * t) / CELL);
+    if (!isFree(cx, cz)) return false;
+  }
+  return true;
+}
+
+/* tiny binary heap for A* */
+function Heap() { this.a = []; }
+Heap.prototype.push = function (n) {
+  const a = this.a;
+  a.push(n);
+  let i = a.length - 1;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (a[p].f <= a[i].f) break;
+    const t = a[p]; a[p] = a[i]; a[i] = t;
+    i = p;
+  }
+};
+Heap.prototype.pop = function () {
+  const a = this.a;
+  const top = a[0];
+  const last = a.pop();
+  if (a.length) {
+    a[0] = last;
+    let i = 0;
+    for (;;) {
+      const l = i * 2 + 1, r = l + 1;
+      let m = i;
+      if (l < a.length && a[l].f < a[m].f) m = l;
+      if (r < a.length && a[r].f < a[m].f) m = r;
+      if (m === i) break;
+      const t = a[m]; a[m] = a[i]; a[i] = t;
+      i = m;
+    }
+  }
+  return top;
+};
+Heap.prototype.size = function () { return this.a.length; };
+
+function findPath(sx, sz, tx, tz) {
+  const s = nearestFree.apply(null, cellOf(sx, sz));
+  const g = nearestFree.apply(null, cellOf(tx, tz));
+  if (!s || !g) return [[tx, tz]];
+
+  const startIdx = s[1] * GW + s[0];
+  const goalIdx = g[1] * GW + g[0];
+
+  const came = new Int32Array(GW * GH).fill(-1);
+  const gScore = new Float32Array(GW * GH).fill(Infinity);
+  const closed = new Uint8Array(GW * GH);
+
+  const open = new Heap();
+  gScore[startIdx] = 0;
+  open.push({ idx: startIdx, f: Math.hypot(g[0] - s[0], g[1] - s[1]) });
+
+  const DIRS = [
+    [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+    [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]
+  ];
+
+  let found = false;
+  while (open.size()) {
+    const cur = open.pop();
+    if (closed[cur.idx]) continue;
+    if (cur.idx === goalIdx) { found = true; break; }
+    closed[cur.idx] = 1;
+
+    const cx = cur.idx % GW;
+    const cz = (cur.idx / GW) | 0;
+
+    for (let k = 0; k < DIRS.length; k++) {
+      const dx = DIRS[k][0], dz = DIRS[k][1], cost = DIRS[k][2];
+      const nx = cx + dx, nz = cz + dz;
+      if (!isFree(nx, nz)) continue;
+      if (dx && dz) {
+        /* no cutting corners */
+        if (!isFree(cx + dx, cz) || !isFree(cx, cz + dz)) continue;
+      }
+      const ni = nz * GW + nx;
+      if (closed[ni]) continue;
+      const ng = gScore[cur.idx] + cost;
+      if (ng < gScore[ni]) {
+        gScore[ni] = ng;
+        came[ni] = cur.idx;
+        open.push({ idx: ni, f: ng + Math.hypot(g[0] - nx, g[1] - nz) });
+      }
+    }
+  }
+
+  if (!found) return [[tx, tz]];
+
+  /* rebuild cell path */
+  const cells = [];
+  let cur = goalIdx;
+  while (cur !== -1) {
+    cells.push([cur % GW, (cur / GW) | 0]);
+    if (cur === startIdx) break;
+    cur = came[cur];
+  }
+  cells.reverse();
+
+  /* world points */
+  let pts = cells.map(c => [(c[0] + 0.5) * CELL, (c[1] + 0.5) * CELL]);
+  pts[0] = [sx, sz];
+  pts[pts.length - 1] = [tx, tz];
+
+  /* smooth: drop points we can see past */
+  const out = [pts[0]];
+  let i = 0;
+  while (i < pts.length - 1) {
+    let j = pts.length - 1;
+    while (j > i + 1 && !lineFree(pts[i][0], pts[i][1], pts[j][0], pts[j][1])) j--;
+    out.push(pts[j]);
+    i = j;
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------
    FLOOR + WALLS
    --------------------------------------------------------- */
-addBox(38, 0.3, 45, C.floor, 18, -0.15, 21, { cast: false });      // office floor 0..36 + walkway
-addBox(36, 0.32, 6.5, C.walk, 18, -0.14, 39.2, { cast: false });  // outside walkway
+addBox(38, 0.3, 45, C.floor, 18, -0.15, 21, { cast: false });
+addBox(36, 0.32, 6.5, C.walk, 18, -0.14, 39.2, { cast: false });
 
-/* crosswalk stripes */
 for (let i = 0; i < 7; i++) {
   addBox(0.5, 0.34, 2.6, C.white, 3.2 + i * 0.95, -0.13, 39.6, { cast: false });
 }
@@ -138,6 +301,7 @@ function wall(x1, z1, x2, z2, h) {
   const d = (z1 === z2) ? 0.26 : len;
   addBox(w, h, d, C.wall, cx, h / 2, cz);
   addBox(w + 0.03, 0.1, d + 0.03, C.wallTop, cx, h + 0.05, cz);
+  blockRect(Math.min(x1, x2) - 0.13, Math.min(z1, z2) - 0.13, Math.max(x1, x2) + 0.13, Math.max(z1, z2) + 0.13, 0.3);
 }
 
 function wallRun(axis, fixed, from, to, gaps, h) {
@@ -240,7 +404,7 @@ function makeTag(text, color) {
 }
 
 /* ---------------------------------------------------------
-   FURNITURE
+   FURNITURE  (each one also blocks the navigation grid)
    --------------------------------------------------------- */
 function plant(x, z, s) {
   s = s || 1;
@@ -260,6 +424,7 @@ function plant(x, z, s) {
   g.position.set(x, 0, z);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   world.add(g);
+  blockRect(x - 0.4 * s, z - 0.4 * s, x + 0.4 * s, z + 0.4 * s);
   return g;
 }
 
@@ -278,6 +443,7 @@ function chair(x, z, rot) {
   g.rotation.y = rot || 0;
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   world.add(g);
+  blockRect(x - 0.42, z - 0.42, x + 0.42, z + 0.42);
   return g;
 }
 
@@ -295,6 +461,10 @@ function desk(x, z, rot, w, d) {
   g.rotation.y = rot || 0;
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   world.add(g);
+  const swapped = Math.abs(Math.sin(rot || 0)) > 0.5;
+  const hw = swapped ? d / 2 : w / 2;
+  const hd = swapped ? w / 2 : d / 2;
+  blockRect(x - hw, z - hd, x + hw, z + hd);
   return g;
 }
 
@@ -325,6 +495,7 @@ function sofa(x, z, rot) {
   g.rotation.y = rot || 0;
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   world.add(g);
+  blockRect(x - 1.2, z - 0.5, x + 1.2, z + 0.5);
   return g;
 }
 
@@ -333,6 +504,7 @@ function table(x, z, w, d, h) {
   const top = addBox(w, 0.07, d, C.wood, x, h, z);
   addBox(0.1, h - 0.07, 0.1, C.woodDark, x - w / 2 + 0.2, (h - 0.07) / 2, z - d / 2 + 0.2);
   addBox(0.1, h - 0.07, 0.1, C.woodDark, x + w / 2 - 0.2, (h - 0.07) / 2, z + d / 2 - 0.2);
+  blockRect(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
   return top;
 }
 
@@ -343,11 +515,10 @@ function table(x, z, w, d, h) {
 /* — RECEPTION (x 0..12, z 24..36) — */
 desk(6, 26.5, 0, 4.2, 1.05);
 sign('RECEPTION', 6, 0.8, 25.95, 2.6, 0.6, { size: 60 });
-plant(2.4, 25.4, 1.05);
-plant(9.6, 25.4, 1.05);
-plant(1.6, 34.4, 0.9);
+plant(1.4, 34.6, 1.0);
+plant(10.6, 34.6, 1.0);
+plant(10.9, 24.9, 0.95);
 sign('ABDUL AHAD', 2.9, 1.02, 24.16, 3.8, 0.72, { bg: '#2f5445', size: 56 });
-chair(6, 25.3, Math.PI);
 
 /* outside board above the entrance */
 sign('THE OFFICE', 6, 1.85, 36.2, 4.2, 0.78, { bg: '#2f5445', size: 56 });
@@ -396,6 +567,7 @@ monitor(17.0, 20.2, 0);
 chair(14.4, 21.3, Math.PI);
 chair(17.0, 21.3, Math.PI);
 addBox(1.6, 1.9, 0.6, C.woodDark, 22.4, 0.95, 22.6);
+blockRect(21.6, 22.3, 23.2, 22.9);
 plant(22.6, 13.4, 0.95);
 sign('OPERATIONS', 14.2, 1.05, 12.16, 3.4, 0.68, { size: 54 });
 
@@ -491,9 +663,15 @@ visitor.group.add(makeTag('YOU', '#2f5445'));
 scene.add(visitor.group);
 
 const receptionist = makePerson({ shirt: 0x2f3b46, pants: 0x23262e, female: true });
-receptionist.group.position.set(6, 0, 25.4);
+receptionist.group.position.set(6, 0, 25.2);
 receptionist.group.add(makeTag('RECEPTIONIST', '#5b564c'));
 scene.add(receptionist.group);
+
+const knockTag = makeTag('KNOCK KNOCK...', '#b45309');
+knockTag.position.y = 3.35;
+knockTag.scale.set(2.15, 0.78, 1);
+knockTag.visible = false;
+receptionist.group.add(knockTag);
 
 const boss = makePerson({ shirt: 0xf2efe6, pants: 0x2b2f3a });
 boss.group.position.set(18, 0, 3.6);
@@ -502,11 +680,15 @@ scene.add(boss.group);
 
 const walkers = [visitor, receptionist];
 
-function walk(p, pts, speed, onDone) {
+function stopWalk(p) { p.path = []; p.onDone = null; }
+
+function walkPath(p, pts, speed, onDone) {
   p.path = pts.map(pt => ({ x: pt[0], z: pt[1] }));
   p.speed = speed || 2.6;
   p.onDone = onDone || null;
 }
+
+function posOf(p) { return [p.group.position.x, p.group.position.z]; }
 
 function updateWalkers(dt) {
   for (const p of walkers) {
@@ -563,14 +745,16 @@ function updateWalkers(dt) {
    ROOMS + PANELS
    --------------------------------------------------------- */
 const ROOMS = {
-  reception: { center: [6, 30], stand: [6, 28.6], cam: [6, 29.5] },
-  work: { center: [18, 30], stand: [18, 30.6], cam: [18, 29.5] },
-  design: { center: [30, 30], stand: [30, 30.6], cam: [30, 29.5] },
-  meeting: { center: [6, 18], stand: [6, 17.4], cam: [6, 18] },
-  operations: { center: [18, 18], stand: [18, 17.6], cam: [18, 18] },
-  lounge: { center: [30, 18], stand: [30, 18.6], cam: [30, 18] },
-  boss: { center: [18, 6], stand: [18, 8.6], cam: [18, 6.5] }
+  reception: { title: 'Reception', stand: [6, 28.8], cam: [6, 29.5] },
+  work: { title: 'Work Studio', stand: [18, 26.0], cam: [18, 28.5] },
+  design: { title: 'Design Room', stand: [30, 26.0], cam: [30, 28.5] },
+  meeting: { title: 'Meeting Room', stand: [6, 14.8], cam: [6, 18] },
+  operations: { title: 'Operations', stand: [18, 14.8], cam: [18, 18] },
+  lounge: { title: 'The Lounge', stand: [30, 13.6], cam: [30, 18] },
+  boss: { title: 'Boss Cabin', stand: [18, 8.6], cam: [18, 6.5] }
 };
+
+const DESK_SPOT = [6, 25.2];
 
 const PANELS = {
   reception: `
@@ -675,28 +859,104 @@ function openPanel(id) {
 }
 function closePanel() { roomPanel.hidden = true; }
 
+/* ---------------------------------------------------------
+   ESCORT SYSTEM
+   visitor -> reception -> receptionist leads the way ->
+   arrives -> receptionist walks back to her desk
+   --------------------------------------------------------- */
 let phase = 'intro1';
 let followVisitor = true;
+let escortToken = 0;
 
-function selectRoom(id) {
-  phase = 'free';
-  followVisitor = false;
+function goToRoom(roomId) {
+  const token = ++escortToken;
+  const room = ROOMS[roomId];
+  setActive(roomId);
+  followVisitor = true;
   hideToast();
-  setWalkBtn(null);
-  setActive(id);
+  if (phase !== 'intro2') setWalkBtn(null);
 
-  const r = ROOMS[id];
-  if (r) {
-    walk(visitor, [r.stand], 2.9);
-    camGoal.set(r.cam[0], 0, r.cam[1]);
+  const rec = ROOMS.reception.stand;
+  const vp = posOf(visitor);
+
+  if (Math.hypot(vp[0] - rec[0], vp[1] - rec[1]) < 1.2) {
+    leadTo(token, roomId);
+  } else {
+    showToast('YOUR VISIT', room.title, 'Heading back to reception');
+    walkPath(visitor, findPath(vp[0], vp[1], rec[0], rec[1]), 3.0, () => {
+      if (token !== escortToken) return;
+      leadTo(token, roomId);
+    });
   }
-  openPanel(id);
 }
 
+function leadTo(token, roomId) {
+  if (token !== escortToken) return;
+  const room = ROOMS[roomId];
+  const rp = posOf(receptionist);
+  const vp = posOf(visitor);
+
+  /* receptionist walks out to the visitor */
+  walkPath(receptionist, findPath(rp[0], rp[1], vp[0], vp[1]), 3.1, () => {
+    if (token !== escortToken) return;
+
+    showToast('YOUR VISIT', room.title, 'Follow your receptionist to ' + room.title);
+
+    const lead = findPath(vp[0], vp[1], room.stand[0], room.stand[1]);
+
+    walkPath(receptionist, lead, 2.6, () => {
+      if (token !== escortToken) return;
+      onLeadArrive(token, roomId);
+    });
+
+    setTimeout(() => {
+      if (token !== escortToken) return;
+      walkPath(visitor, lead, 2.6, () => {
+        if (token !== escortToken) return;
+        onVisitorArrive(token, roomId);
+      });
+    }, 560);
+  });
+}
+
+function onLeadArrive(token, roomId) {
+  if (token !== escortToken) return;
+  if (roomId === 'boss') {
+    knockTag.visible = true;
+    showToast('YOUR VISIT', 'Boss Cabin', 'Knocking on the boss cabin…');
+    setTimeout(() => {
+      if (token === escortToken) {
+        knockTag.visible = false;
+        showToast('YOUR VISIT', 'Boss Cabin', 'Please step inside.');
+      }
+    }, 1500);
+  }
+}
+
+function onVisitorArrive(token, roomId) {
+  if (token !== escortToken) return;
+  const room = ROOMS[roomId];
+  phase = 'free';
+  followVisitor = false;
+  camGoal.set(room.cam[0], 0, room.cam[1]);
+  openPanel(roomId);
+  setActive(roomId);
+  setWalkBtn(null);
+  hideToast();
+
+  /* the receptionist leaves the visitor and walks back to her desk */
+  const rp = posOf(receptionist);
+  walkPath(receptionist, findPath(rp[0], rp[1], DESK_SPOT[0], DESK_SPOT[1]), 2.9, () => {
+    if (token !== escortToken) return;
+    receptionist.group.rotation.y = 0;
+  });
+}
+
+/* nav + room menu */
 document.querySelectorAll('[data-room]').forEach(btn => {
-  btn.addEventListener('click', () => selectRoom(btn.getAttribute('data-room')));
+  btn.addEventListener('click', () => goToRoom(btn.getAttribute('data-room')));
 });
-$('#brandLink').addEventListener('click', (e) => { e.preventDefault(); selectRoom('reception'); });
+$('#brandLink').addEventListener('click', (e) => { e.preventDefault(); goToRoom('reception'); });
 $('#panelClose').addEventListener('click', closePanel);
 
 panelBody.addEventListener('click', (e) => {
@@ -736,7 +996,7 @@ $('#contactForm').addEventListener('submit', (e) => {
 });
 
 /* ---------------------------------------------------------
-   CLICK ON THE FLOOR → WALK
+   CLICK ON THE FLOOR → WALK THERE
    --------------------------------------------------------- */
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -750,11 +1010,14 @@ canvas.addEventListener('pointerdown', (e) => {
   if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
     const x = clamp(hitPoint.x, 1.5, 34.5);
     const z = clamp(hitPoint.z, 1.5, 41);
+    escortToken++;
     phase = 'free';
     followVisitor = false;
     hideToast();
     setWalkBtn(null);
-    walk(visitor, [[x, z]], 3.2);
+    knockTag.visible = false;
+    const vp = posOf(visitor);
+    walkPath(visitor, findPath(vp[0], vp[1], x, z), 3.2, null);
   }
 });
 
@@ -781,58 +1044,43 @@ applyQuality();
 /* ---------------------------------------------------------
    INTRO SEQUENCE
    --------------------------------------------------------- */
-const BOSS_PATH = [[9.4, 25.6], [9.4, 28.4], [6, 28.6], [6, 24], [6, 18], [12, 18], [18, 18], [18, 12], [18, 8.8]];
-const FOLLOW_PATH = [[6, 24], [6, 18], [12, 18], [18, 18], [18, 12], [18, 8.8]];
-
 function startIntro() {
   phase = 'intro1';
+  followVisitor = true;
   showToast('WELCOME', 'Welcome to the office', 'Walking to reception');
   setWalkBtn('Skip to reception');
-  followVisitor = true;
 
-  walk(visitor, [[6, 38.4], [6, 32], [6, 28.6]], 2.7, onReceptionReached);
-}
-
-function onReceptionReached() {
-  phase = 'intro2';
-  showToast('YOUR VISIT', 'Boss Cabin', 'Follow your receptionist to Boss Cabin');
-  setWalkBtn('Skip visit');
-  followVisitor = true;
-
-  walk(receptionist, BOSS_PATH, 2.6, onBossReached);
-
-  setTimeout(() => {
-    if (phase !== 'intro2') return;
-    walk(visitor, FOLLOW_PATH, 2.6, null);
-  }, 1300);
-}
-
-function onBossReached() {
-  phase = 'done';
-  showToast('YOUR VISIT', 'Boss Cabin', 'Please step inside.');
-  setWalkBtn(null);
-  followVisitor = false;
-  camGoal.set(18, 0, 7.5);
-  setTimeout(() => {
-    hideToast();
-    setActive('boss');
-    openPanel('boss');
-  }, 1700);
+  const vp = posOf(visitor);
+  walkPath(visitor, findPath(vp[0], vp[1], ROOMS.reception.stand[0], ROOMS.reception.stand[1]), 2.8, () => {
+    phase = 'intro2';
+    setWalkBtn('Skip visit');
+    goToRoom('boss');
+  });
 }
 
 walkBtn.addEventListener('click', () => {
   if (phase === 'intro1') {
-    visitor.group.position.set(6, 0, 28.6);
-    visitor.path = [];
-    onReceptionReached();
-  } else if (phase === 'intro2') {
-    visitor.path = [];
-    receptionist.path = [];
-    visitor.group.position.set(18, 0, 8.8);
-    receptionist.group.position.set(18, 0, 8.2);
-    visitor.group.rotation.y = Math.PI;
-    receptionist.group.rotation.y = Math.PI;
-    onBossReached();
+    escortToken++;
+    stopWalk(visitor);
+    visitor.group.position.set(ROOMS.reception.stand[0], 0, ROOMS.reception.stand[1]);
+    phase = 'intro2';
+    setWalkBtn('Skip visit');
+    goToRoom('boss');
+  } else {
+    escortToken++;
+    stopWalk(visitor);
+    stopWalk(receptionist);
+    visitor.group.position.set(ROOMS.boss.stand[0], 0, ROOMS.boss.stand[1]);
+    receptionist.group.position.set(18, 0, 9.6);
+    knockTag.visible = false;
+    followVisitor = false;
+    camGoal.set(ROOMS.boss.cam[0], 0, ROOMS.boss.cam[1]);
+    openPanel('boss');
+    setActive('boss');
+    hideToast();
+    setWalkBtn(null);
+    phase = 'free';
+    walkPath(receptionist, findPath(18, 9.6, DESK_SPOT[0], DESK_SPOT[1]), 2.9, null);
   }
 });
 
@@ -868,4 +1116,4 @@ requestAnimationFrame(() => {
 animate();
 
 /* debug hook */
-window.__office = { visitor, receptionist, boss, ROOMS, getPhase: () => phase };
+window.__office = { visitor, receptionist, boss, ROOMS, findPath, getPhase: () => phase, blockedAt: (x, z) => !isFree(Math.floor(x / CELL), Math.floor(z / CELL)) };
