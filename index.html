@@ -2,180 +2,135 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Abdul Ahad — Creative Developer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#f3ecdf">
+<title>The Office — A space of your own</title>
+<meta name="description" content="The Office — the interactive 3D portfolio of Abdul Ahad, Developer &amp; Designer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<div class="loader">
-  <div class="loader-number">0%</div>
-  <div class="loader-circle"></div>
-</div>
+<canvas id="scene" aria-label="3D office scene"></canvas>
 
-<div class="cursor"></div>
-<div class="cursor-dot"></div>
+<!-- ================= TOP BAR ================= -->
+<header class="topbar">
+  <a class="brand" href="#" id="brandLink">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15V9l3 3 3-3v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="10" r="1.4" fill="currentColor"/></svg>
+    </span>
+    THE OFFICE
+  </a>
 
-<header class="navigation">
-  <a href="#home" class="logo">Abdul Ahad<span>.</span></a>
-  <nav>
-    <a href="#work">WORK</a>
-    <a href="#about">ABOUT</a>
-    <a href="#journal">JOURNAL</a>
-    <a href="#expertise">EXPERTISE</a>
-    <a href="#contact">CONTACT</a>
+  <nav class="room-nav" id="roomNav" aria-label="Rooms">
+    <button type="button" data-room="reception">Reception</button>
+    <button type="button" data-room="work">Work Studio</button>
+    <button type="button" data-room="design">Design Room</button>
+    <button type="button" data-room="meeting">Meeting Room</button>
+    <button type="button" data-room="operations">Operations</button>
+    <button type="button" data-room="lounge">The Lounge</button>
+    <button type="button" data-room="boss">Boss Cabin</button>
   </nav>
-  <button class="menu-btn" aria-label="Open menu">☰</button>
+
+  <div class="quality" id="qualityBox">
+    <span class="q-dot"></span> INTERACTIVE OFFICE
+    <span class="q-sep">·</span>
+    Quality
+    <button type="button" id="qualityBtn" aria-label="Toggle quality">Lightweight</button>
+  </div>
 </header>
 
-<main>
-<section class="hero" id="home">
-  <div class="hero-topline">
-    <span>INDEPENDENT CREATIVE DEVELOPER</span>
-    <span>AVAILABLE FOR PROJECTS ↗</span>
-  </div>
+<!-- ================= LEFT ROOM MENU ================= -->
+<aside class="room-menu" id="roomMenu" aria-label="Room list">
+  <ol>
+    <li><button type="button" data-room="reception"><i>01</i> Reception</button></li>
+    <li><button type="button" data-room="work"><i>02</i> Work Studio</button></li>
+    <li><button type="button" data-room="design"><i>03</i> Design Room</button></li>
+    <li><button type="button" data-room="meeting"><i>04</i> Meeting Room</button></li>
+    <li><button type="button" data-room="operations"><i>05</i> Operations</button></li>
+    <li><button type="button" data-room="lounge"><i>06</i> The Lounge</button></li>
+    <li><button type="button" data-room="boss"><i>07</i> Boss Cabin</button></li>
+  </ol>
+  <span class="menu-foot">Scroll more ↓</span>
+</aside>
 
-  <div class="hero-center">
-    <div class="hello">hello<span>.</span></div>
-    <h1 class="creative" id="creative">CREATIVE</h1>
-    <h2>DEVELOPER</h2>
-    <div class="hero-tags">
-      <span>VISUALS</span><i>•</i><span>CODE</span><i>•</i><span>EXPERIENCE</span>
-    </div>
-  </div>
+<!-- ================= TOAST CARD ================= -->
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <small id="toastKicker">WELCOME</small>
+  <h2 id="toastTitle">Welcome to the office</h2>
+  <p id="toastText">Walking to reception</p>
+</div>
 
-  <div class="hero-bottom">
-    <span>©2026 <em>Abdul Ahad</em></span>
-    <a href="#about" class="scroll-link">SCROLL TO EXPLORE <b>↓</b></a>
-    <div class="hero-location">BASED IN PAKISTAN</div>
-  </div>
-
-  <a href="#contact" class="round-stamp">
-    <svg viewBox="0 0 120 120">
-      <defs><path id="circlePath" d="M60,60 m-43,0 a43,43 0 1,1 86,0 a43,43 0 1,1 -86,0"/></defs>
-      <text><textPath href="#circlePath">LET'S WORK TOGETHER • LET'S WORK TOGETHER • </textPath></text>
-    </svg>
-    <span>↗</span>
-  </a>
+<!-- ================= ROOM PANEL ================= -->
+<section class="room-panel" id="roomPanel" hidden>
+  <button class="panel-close" id="panelClose" type="button" aria-label="Close">✕</button>
+  <div class="panel-body" id="panelBody"></div>
 </section>
 
-<section class="about section-dark" id="about">
-  <div class="section-index"> — ABOUT</div>
-  <div class="about-grid">
-    <div class="portrait-card">
-      <img src="https://scontent.flyp6-2.fna.fbcdn.net/v/t39.30808-6/840378581_122096473023510222_2811781331293280564_n.jpg?stp=dst-jpg_tt6&cstp=mx1254x1254&ctp=s1254x1254&_nc_cat=108&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=6ee11a&_nc_ohc=pSXECivgBGYQ7kNvwHwERtJ&_nc_oc=AdqwgvHRzPOrLfMiLEBL4AnGx_uRwm7fD0PS3Wqg2QFhEZh8ddnBnnXBnlQuaGgKFQA&_nc_zt=23&_nc_ht=scontent.flyp6-2.fna&_nc_gid=gUtuLLigoQsi4XDcuVDhIQ&_nc_ss=7b289&oh=00_AQSBVvoi1d01QJcWT7-y4aUYICNiRsEPJX8VipXpQlvM_g&oe=6AEA8F69" alt="Abdul Ahad">
-      <span class="portrait-name">ABDUL AHAD</span>
-      <span class="portrait-caption">CREATIVE DEVELOPER</span>
-    </div>
+<!-- ================= BOTTOM ACTION ================= -->
+<button class="walk-btn" id="walkBtn" type="button">Skip to reception <span>→</span></button>
 
-    <div class="about-content">
-      <span class="eyebrow">— WHO AM I</span>
-      <h2>I BUILD DIGITAL WORLDS WHERE <span>DESIGN</span> MEETS CODE.</h2>
-      <div class="about-copy">
-        <p>I'm Abdul Ahad — a creative front-end developer who enjoys turning ideas, interfaces and motion into experiences people remember.</p>
-        <p>I care about the details most people don't notice: the rhythm of typography, the timing of an interaction, the way a transition feels and the tiny moments that make a digital product feel alive.</p>
+<!-- ================= CONTACT MODAL ================= -->
+<div class="modal" id="contactModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button class="modal-close" id="modalClose" type="button" aria-label="Close">✕</button>
+    <small>LET'S WORK TOGETHER</small>
+    <h2 id="modalTitle">Tell me about your project</h2>
+
+    <form id="contactForm" autocomplete="off">
+      <div class="field">
+        <label for="fName">Your name *</label>
+        <input id="fName" name="name" type="text" placeholder="Abdul Ahad" required>
       </div>
-      <div class="about-facts">
-        <div><small>BASED</small><b>PAKISTAN</b></div>
-        <div><small>FOCUS</small><b>WEB / UI</b></div>
-        <div><small>BUILDING WEBSITES</small><b>3–5 YEARS</b></div>
-        <div><small>MINDSET</small><b>ALWAYS LEARNING</b></div>
-        <div><small>CORE SKILLS</small><b>HTML / CSS / JS</b></div>
-        <div><small>BACKEND TOOL</small><b>FIREBASE</b></div>
+      <div class="field">
+        <label for="fEmail">Email *</label>
+        <input id="fEmail" name="email" type="email" placeholder="you@email.com" required>
       </div>
-    </div>
-  </div>
-</section>
-
-<section class="expertise section-dark" id="expertise">
-  <div class="section-index"> — EXPERTISE</div>
-  <div class="expertise-grid">
-    <div class="expertise-intro">
-      <h2>MY<br><span>EXPERTISE</span></h2>
-      <p>I design and build digital experiences where design, code and motion work as one.</p>
-      <p class="small-copy">From expressive interfaces to smooth interactions, I combine frontend engineering with visual design to create digital experiences that feel intuitive.</p>
-      <div class="tech-tags"><span>HTML5</span><span>CSS3</span><span>JAVASCRIPT</span><span>FIREBASE</span><span>RESPONSIVE</span></div>
-    </div>
-
-    <div class="expertise-list">
-      <article class="skill-row">
-        <span class="skill-no"></span><span class="skill-icon">⌘</span>
-        <div><h3>Creative Development</h3><p>Building fast, responsive and scalable websites with modern frontend technologies.</p><small>HTML5 · CSS3 · JAVASCRIPT</small></div><b>↗</b>
-      </article>
-      <article class="skill-row">
-        <span class="skill-no"></span><span class="skill-icon">✳</span>
-        <div><h3>Motion & Interaction</h3><p>Turning static interfaces into expressive experiences through meaningful motion and interactions.</p><small>ANIMATION · INTERACTION</small></div><b>↗</b>
-      </article>
-      <article class="skill-row">
-        <span class="skill-no"></span><span class="skill-icon">▧</span>
-        <div><h3>UI / UX Design</h3><p>Creating clean interfaces with strong hierarchy, usability and a distinctive visual personality.</p><small>VISUAL DESIGN · RESPONSIVE UI</small></div><b>↗</b>
-      </article>
-      <article class="skill-row">
-        <span class="skill-no"></span><span class="skill-icon">⌘</span>
-        <div><h3>Modern Web Apps</h3><p>Developing interactive applications with component-based structure and dynamic data.</p><small>JAVASCRIPT · FIREBASE</small></div><b>↗</b>
-      </article>
-    </div>
-  </div>
-  <div class="floating-tech tech-one">JS</div>
-  <div class="floating-tech tech-two">5</div>
-  <div class="floating-tech tech-three">✦</div>
-</section>
-
-<section class="work section-dark" id="work">
-  <div class="section-index"> — SELECTED WORK</div>
-  <h2 class="work-heading">MY WORK<span>.</span></h2>
-  <div class="work-grid">
-    <a class="project-card project-large" href="#contact">
-      <div class="project-visual visual-one">
-        <span class="visual-kicker">DIGITAL EXPERIENCE </span>
-        <strong>DESIGN<br>THAT FEELS<br>ALIVE.</strong>
-        <div class="visual-circle">↗</div>
+      <div class="field">
+        <label for="fPhone">WhatsApp number</label>
+        <input id="fPhone" name="phone" type="tel" placeholder="+92 3XX XXXXXXX">
       </div>
-      <div class="project-info"><div><h3>Creative Portfolio</h3><p>Personal concept · UI / Front-End</p></div><span>↗</span></div>
-    </a>
-    <a class="project-card" href="#contact">
-      <div class="project-visual visual-two">
-        <span class="visual-kicker">ECOMMERCE </span>
-        <strong>LESS<br>ORDINARY.</strong>
-        <div class="mock-product">PRODUCT<br>COLLECTION</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="fType">Project type</label>
+          <select id="fType" name="type">
+            <option>Website</option>
+            <option>Android App</option>
+            <option>AI Tool / Agent</option>
+            <option>Something else</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fBudget">Budget</label>
+          <select id="fBudget" name="budget">
+            <option>Let's discuss</option>
+            <option>Under ₹25,000</option>
+            <option>₹25,000 – ₹75,000</option>
+            <option>₹75,000+</option>
+          </select>
+        </div>
       </div>
-      <div class="project-info"><div><h3>E-commerce Website</h3><p>Concept project · Responsive UI</p></div><span>↗</span></div>
-    </a>
-    <a class="project-card" href="#contact">
-      <div class="project-visual visual-three">
-        <span class="visual-kicker">WEB DESIGN </span>
-        <strong>MAKE IT<br>MATTER.</strong>
-        <div class="mock-window">ABDUL AHAD STUDIO<br><small>Creative digital solutions</small></div>
+      <div class="field">
+        <label for="fMsg">Message *</label>
+        <textarea id="fMsg" name="message" rows="3" placeholder="Tell me what you want to build…" required></textarea>
       </div>
-      <div class="project-info"><div><h3>Studio Landing Page</h3><p>Concept project · Front-End</p></div><span>↗</span></div>
-    </a>
+      <button class="submit-btn" type="submit">Send on WhatsApp <span>↗</span></button>
+      <p class="form-note">Your message opens in WhatsApp — nothing is stored on this site.</p>
+    </form>
   </div>
-</section>
+</div>
 
-<section class="journal section-dark" id="journal">
-  <div class="section-index"> — JOURNAL</div>
-  <div class="journal-grid">
-    <h2>THOUGHTS<br>& PROCESS<span>.</span></h2>
-    <div class="journal-item"><span> DEVELOPMENT</span><h3>Good design is not just what you see. It's how it feels.</h3><b>↗</b></div>
-    <div class="journal-item"><span> LEARNING</span><h3>Building better experiences, one detail at a time.</h3><b>↗</b></div>
+<!-- ================= LOADER ================= -->
+<div class="loader" id="loader">
+  <div class="loader-card">
+    <span class="loader-mark">THE OFFICE</span>
+    <div class="loader-bar"><i id="loaderFill"></i></div>
+    <small>Building the office…</small>
   </div>
-</section>
+</div>
 
-<section class="contact" id="contact">
-  <div class="section-index"> — CONTACT</div>
-  <span class="eyebrow">HAVE A PROJECT IN MIND?</span>
-  <h2>LET'S MAKE<br><em>IT HAPPEN.</em></h2>
-  <a class="contact-mail" href="https://wa.me/923144005234">LET'S TALK ↗</a>
-  <div class="contact-bottom">
-    <span>ABDUL AHAD © 2026</span>
-    <div><a href="mailto: abdulahad6217647@gmail.com">EMAIL</a><a href="https://www.linkedin.com/in/abdul-ahad-11556a417?utm_source=share_via&utm_content=profile&utm_medium=member_android">LINKEDIN</a><a href="https://www.facebook.com/share/1Bgew2EdnP/">FACEBOOK</a></div>
-    <span>BASED IN PAKISTAN</span>
-  </div>
-</section>
-</main>
-
-<script src="script.js"></script>
+<script type="module" src="script.js"></script>
 </body>
-  </html>
+</html>

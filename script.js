@@ -1,131 +1,871 @@
-const loader = document.querySelector(".loader");
-const loaderNumber = document.querySelector(".loader-number");
-let progress = 0;
+/* =========================================================
+   THE OFFICE — interactive 3D portfolio (Three.js)
+   ========================================================= */
+import * as THREE from './assets/three.module.js';
 
-const loading = setInterval(() => {
-  progress += Math.floor(Math.random() * 7) + 2;
-  if (progress >= 100) {
-    progress = 100;
-    clearInterval(loading);
-    setTimeout(() => loader.classList.add("hide"), 500);
+/* ---------------------------------------------------------
+   helpers
+   --------------------------------------------------------- */
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const canvas = $('#scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = false;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf3ecdf);
+
+/* ---------- camera (isometric orthographic) ---------- */
+const CAM_DIR = new THREE.Vector3(1, 0.95, 1).normalize();
+const camTarget = new THREE.Vector3(6, 0, 34);
+const camGoal = new THREE.Vector3(6, 0, 34);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500);
+camera.position.copy(camTarget).addScaledVector(CAM_DIR, 120);
+camera.lookAt(camTarget);
+
+function fitCamera() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const aspect = w / h;
+
+  let viewW, viewH;
+  if (aspect < 1) {
+    viewW = 30;                 // portrait — show the width of a room
+    viewH = viewW / aspect;
+  } else {
+    viewH = 34;                 // landscape — show the height
+    viewW = viewH * aspect;
   }
-  loaderNumber.textContent = progress + "%";
-}, 65);
-
-const cursor = document.querySelector(".cursor");
-const dot = document.querySelector(".cursor-dot");
-
-let mouseX = innerWidth / 2;
-let mouseY = innerHeight / 2;
-let cursorX = mouseX;
-let cursorY = mouseY;
-
-window.addEventListener("mousemove", e => {
-  mouseX = e.clientX;
-  mouseY = e.clientY;
-  dot.style.left = mouseX + "px";
-  dot.style.top = mouseY + "px";
-});
-
-function animateCursor() {
-  cursorX += (mouseX - cursorX) * .16;
-  cursorY += (mouseY - cursorY) * .16;
-  cursor.style.left = cursorX + "px";
-  cursor.style.top = cursorY + "px";
-  requestAnimationFrame(animateCursor);
+  camera.left = -viewW / 2;
+  camera.right = viewW / 2;
+  camera.top = viewH / 2;
+  camera.bottom = -viewH / 2;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
 }
-animateCursor();
+fitCamera();
+window.addEventListener('resize', fitCamera);
 
-document.querySelectorAll("a,button,.skill-row,.project-card").forEach(el => {
-  el.addEventListener("mouseenter", () => cursor.classList.add("active"));
-  el.addEventListener("mouseleave", () => cursor.classList.remove("active"));
-});
+/* ---------- lights ---------- */
+const hemi = new THREE.HemisphereLight(0xffffff, 0xd8c9ae, 1.25);
+scene.add(hemi);
 
-const creative = document.querySelector(".creative");
-let waveStrength = 0;
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.5);
+sun.position.set(30, 46, 34);
+sun.castShadow = false;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -46;
+sun.shadow.camera.right = 46;
+sun.shadow.camera.top = 46;
+sun.shadow.camera.bottom = -46;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 140;
+sun.shadow.bias = -0.0006;
+scene.add(sun);
 
-creative.addEventListener("mousemove", e => {
-  const rect = creative.getBoundingClientRect();
-  const x = (e.clientX - rect.left) / rect.width;
-  const y = (e.clientY - rect.top) / rect.height;
+const fill = new THREE.DirectionalLight(0xdfe9ff, 0.35);
+fill.position.set(-20, 24, -18);
+scene.add(fill);
 
-  const shiftX = (x - .5) * 18;
-  const shiftY = (y - .5) * 15;
+/* ---------- palette + materials ---------- */
+const C = {
+  floor: 0xf1e8d8,
+  walk: 0xd9d1c2,
+  wall: 0xf8f2e7,
+  wallTop: 0xa7c4ae,
+  sage: 0x8fae9b,
+  sageDark: 0x2f5445,
+  wood: 0xc9a26b,
+  woodDark: 0xa9814f,
+  white: 0xffffff,
+  ink: 0x2a2823,
+  plant: 0x3f7a52,
+  plant2: 0x548f63,
+  pot: 0xe6dfd0,
+  screen: 0x2b2f36,
+  chair: 0x39463f,
+  black: 0x22221f,
+  skin: 0xd9a87f,
+  hair: 0x241c17,
+  rug: 0xe3d8c4,
+  sofa: 0x8fa898
+};
 
-  creative.style.transform =
-    `scaleY(1.08) translate(${shiftX}px,${shiftY}px) skewX(${(x-.5)*5}deg)`;
+const matCache = new Map();
+function mat(color, opts) {
+  const key = color + '|' + JSON.stringify(opts || {});
+  if (!matCache.has(key)) {
+    matCache.set(key, new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.92, metalness: 0 }, opts || {})));
+  }
+  return matCache.get(key);
+}
 
-  creative.style.textShadow =
-    `${(x-.5)*9}px ${Math.sin(x*8)*5}px 0 rgba(160,135,90,.22),
-     ${Math.sin(y*9)*-7}px ${(y-.5)*7}px 0 rgba(0,0,0,.12)`;
-});
+const world = new THREE.Group();
+scene.add(world);
 
-creative.addEventListener("mouseleave", () => {
-  creative.style.transform = "scaleY(1.08)";
-  creative.style.textShadow = "none";
-});
+function addBox(w, h, d, color, x, y, z, opts) {
+  opts = opts || {};
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts.mat));
+  m.position.set(x, y, z);
+  m.castShadow = opts.cast !== false;
+  m.receiveShadow = opts.receive !== false;
+  world.add(m);
+  return m;
+}
 
-const menuBtn = document.querySelector(".menu-btn");
-const nav = document.querySelector(".navigation nav");
+/* ---------------------------------------------------------
+   FLOOR + WALLS
+   --------------------------------------------------------- */
+addBox(38, 0.3, 45, C.floor, 18, -0.15, 21, { cast: false });      // office floor 0..36 + walkway
+addBox(36, 0.32, 6.5, C.walk, 18, -0.14, 39.2, { cast: false });  // outside walkway
 
-menuBtn.addEventListener("click", () => {
-  nav.classList.toggle("open");
-});
+/* crosswalk stripes */
+for (let i = 0; i < 7; i++) {
+  addBox(0.5, 0.34, 2.6, C.white, 3.2 + i * 0.95, -0.13, 39.6, { cast: false });
+}
 
-nav.querySelectorAll("a").forEach(link => {
-  link.addEventListener("click", () => nav.classList.remove("open"));
-});
+function wall(x1, z1, x2, z2, h) {
+  h = h || 1.5;
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const cx = (x1 + x2) / 2;
+  const cz = (z1 + z2) / 2;
+  const w = (z1 === z2) ? len : 0.26;
+  const d = (z1 === z2) ? 0.26 : len;
+  addBox(w, h, d, C.wall, cx, h / 2, cz);
+  addBox(w + 0.03, 0.1, d + 0.03, C.wallTop, cx, h + 0.05, cz);
+}
 
-const revealElements = document.querySelectorAll(
-  ".portrait-card,.about-content,.skill-row,.project-card,.journal-item"
-);
-
-const revealObserver = new IntersectionObserver(entries => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      entry.target.classList.add("visible");
-      revealObserver.unobserve(entry.target);
+function wallRun(axis, fixed, from, to, gaps, h) {
+  gaps = (gaps || []).slice().sort((a, b) => a.at - b.at);
+  let cur = from;
+  for (const g of gaps) {
+    const gs = g.at - g.w / 2;
+    const ge = g.at + g.w / 2;
+    if (gs > cur + 0.05) {
+      if (axis === 'x') wall(cur, fixed, gs, fixed, h); else wall(fixed, cur, fixed, gs, h);
     }
-  });
-}, {threshold:.12});
+    cur = ge;
+  }
+  if (cur < to - 0.05) {
+    if (axis === 'x') wall(cur, fixed, to, fixed, h); else wall(fixed, cur, fixed, to, h);
+  }
+}
 
-revealElements.forEach(el => {
-  el.style.opacity = "0";
-  el.style.transform = "translateY(25px)";
-  el.style.transition = "opacity .8s ease, transform .8s ease";
-  revealObserver.observe(el);
+/* perimeter */
+wallRun('z', 0, 0, 36, [], 1.6);
+wallRun('z', 36, 0, 36, [], 1.6);
+wallRun('x', 0, 0, 36, [], 1.6);
+wallRun('x', 36, 0, 36, [{ at: 6, w: 4.4 }], 1.6);
+
+/* internal partitions with door gaps */
+const gaps = [{ at: 6, w: 3 }, { at: 18, w: 3 }, { at: 30, w: 3 }];
+wallRun('x', 24, 0, 36, gaps, 1.45);
+wallRun('x', 12, 0, 36, gaps, 1.45);
+wallRun('z', 12, 0, 36, gaps, 1.45);
+wallRun('z', 24, 0, 36, gaps, 1.45);
+
+/* ---------------------------------------------------------
+   TEXT / SIGN HELPERS
+   --------------------------------------------------------- */
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function makeSignTexture(text, opt) {
+  opt = opt || {};
+  const W = opt.w || 512;
+  const H = opt.h || 128;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  if (opt.bg !== null) {
+    ctx.fillStyle = opt.bg || '#8fae9b';
+    roundRect(ctx, 0, 0, W, H, opt.radius === undefined ? 16 : opt.radius);
+    ctx.fill();
+  }
+  ctx.fillStyle = opt.fg || '#ffffff';
+  ctx.font = (opt.weight || 600) + ' ' + (opt.size || 54) + 'px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, W / 2, H / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function sign(text, x, y, z, w, h, opt) {
+  opt = opt || {};
+  const tex = makeSignTexture(text, opt);
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+  );
+  m.position.set(x, y, z);
+  if (opt.rotY) m.rotation.y = opt.rotY;
+  world.add(m);
+  return m;
+}
+
+function makeTag(text, color) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 96;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, 6, 16, 244, 64, 32);
+  ctx.fill();
+  ctx.strokeStyle = color || '#2f5445';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fillStyle = color || '#2f5445';
+  ctx.font = '600 34px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 50);
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(1.55, 0.58, 1);
+  sp.position.y = 2.62;
+  return sp;
+}
+
+/* ---------------------------------------------------------
+   FURNITURE
+   --------------------------------------------------------- */
+function plant(x, z, s) {
+  s = s || 1;
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.24 * s, 0.5 * s, 12), mat(C.pot));
+  pot.position.y = 0.25 * s;
+  g.add(pot);
+  const f1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 * s, 0), mat(C.plant));
+  f1.position.y = 0.86 * s;
+  g.add(f1);
+  const f2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3 * s, 0), mat(C.plant2));
+  f2.position.set(0.24 * s, 1.12 * s, 0.1 * s);
+  g.add(f2);
+  const f3 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26 * s, 0), mat(C.plant));
+  f3.position.set(-0.22 * s, 1.08 * s, -0.1 * s);
+  g.add(f3);
+  g.position.set(x, 0, z);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  world.add(g);
+  return g;
+}
+
+function chair(x, z, rot) {
+  const g = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.56), mat(C.chair));
+  seat.position.y = 0.52;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.1), mat(C.chair));
+  back.position.set(0, 0.82, -0.24);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.46, 8), mat(C.black));
+  post.position.y = 0.26;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 12), mat(C.black));
+  base.position.y = 0.05;
+  g.add(seat, back, post, base);
+  g.position.set(x, 0, z);
+  g.rotation.y = rot || 0;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  world.add(g);
+  return g;
+}
+
+function desk(x, z, rot, w, d) {
+  w = w || 2.2; d = d || 0.9;
+  const g = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), mat(C.wood));
+  top.position.y = 0.78;
+  g.add(top);
+  const legA = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.74, d * 0.9), mat(C.woodDark));
+  legA.position.set(-w / 2 + 0.14, 0.39, 0);
+  const legB = legA.clone(); legB.position.x = w / 2 - 0.14;
+  g.add(legA, legB);
+  g.position.set(x, 0, z);
+  g.rotation.y = rot || 0;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  world.add(g);
+  return g;
+}
+
+function monitor(x, z, rot) {
+  const g = new THREE.Group();
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 0.05), mat(C.screen));
+  screen.position.y = 1.08;
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.1), mat(C.black));
+  stand.position.y = 0.9;
+  g.add(screen, stand);
+  g.position.set(x, 0, z);
+  g.rotation.y = rot || 0;
+  world.add(g);
+  return g;
+}
+
+function sofa(x, z, rot) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.95), mat(C.sofa));
+  base.position.y = 0.32;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.62, 0.22), mat(C.sofa));
+  back.position.set(0, 0.72, -0.42);
+  const armA = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.6, 0.95), mat(C.sofa));
+  armA.position.set(-1.2, 0.55, 0);
+  const armB = armA.clone(); armB.position.x = 1.2;
+  g.add(base, back, armA, armB);
+  g.position.set(x, 0, z);
+  g.rotation.y = rot || 0;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  world.add(g);
+  return g;
+}
+
+function table(x, z, w, d, h) {
+  w = w || 1.6; d = d || 0.9; h = h || 0.52;
+  const top = addBox(w, 0.07, d, C.wood, x, h, z);
+  addBox(0.1, h - 0.07, 0.1, C.woodDark, x - w / 2 + 0.2, (h - 0.07) / 2, z - d / 2 + 0.2);
+  addBox(0.1, h - 0.07, 0.1, C.woodDark, x + w / 2 - 0.2, (h - 0.07) / 2, z + d / 2 - 0.2);
+  return top;
+}
+
+/* ---------------------------------------------------------
+   ROOM FURNITURE
+   --------------------------------------------------------- */
+
+/* — RECEPTION (x 0..12, z 24..36) — */
+desk(6, 26.5, 0, 4.2, 1.05);
+sign('RECEPTION', 6, 0.8, 25.95, 2.6, 0.6, { size: 60 });
+plant(2.4, 25.4, 1.05);
+plant(9.6, 25.4, 1.05);
+plant(1.6, 34.4, 0.9);
+sign('ABDUL AHAD', 2.9, 1.02, 24.16, 3.8, 0.72, { bg: '#2f5445', size: 56 });
+chair(6, 25.3, Math.PI);
+
+/* outside board above the entrance */
+sign('THE OFFICE', 6, 1.85, 36.2, 4.2, 0.78, { bg: '#2f5445', size: 56 });
+sign('INTERACTIVE 3D PORTFOLIO', 6, 1.32, 36.2, 3.6, 0.34, { bg: '#8fae9b', size: 30 });
+
+/* — WORK STUDIO (x 12..24, z 24..36) — */
+desk(15.2, 28.4, 0, 2.2, 0.9);
+desk(18, 28.4, 0, 2.2, 0.9);
+desk(20.8, 28.4, 0, 2.2, 0.9);
+monitor(15.2, 28.2, 0);
+monitor(18, 28.2, 0);
+monitor(20.8, 28.2, 0);
+chair(15.2, 29.4, Math.PI);
+chair(18, 29.4, Math.PI);
+chair(20.8, 29.4, Math.PI);
+plant(12.9, 25.2, 1.0);
+plant(23.1, 34.4, 0.95);
+sign('WORK STUDIO', 14.2, 1.05, 24.16, 3.4, 0.68, { size: 54 });
+
+/* — DESIGN ROOM (x 24..36, z 24..36) — */
+desk(27.4, 28.4, 0, 2.4, 0.9);
+desk(30.6, 28.4, 0, 2.4, 0.9);
+monitor(27.4, 28.2, 0);
+monitor(30.6, 28.2, 0);
+chair(27.4, 29.4, Math.PI);
+chair(30.6, 29.4, Math.PI);
+plant(34.4, 25.2, 1.05);
+plant(24.9, 34.6, 0.9);
+sign('DESIGN ROOM', 26.2, 1.05, 24.16, 3.4, 0.68, { size: 54 });
+
+/* — MEETING ROOM (x 0..12, z 12..24) — */
+table(6, 18, 4.2, 1.5, 0.76);
+chair(6, 16.4, 0);
+chair(6, 19.6, Math.PI);
+chair(3.6, 18, Math.PI / 2);
+chair(8.4, 18, -Math.PI / 2);
+plant(1.5, 13.4, 1.0);
+plant(10.6, 22.6, 0.9);
+sign('MEETING ROOM', 2.3, 1.05, 12.16, 3.6, 0.7, { size: 54 });
+
+/* — OPERATIONS (x 12..24, z 12..24) — */
+desk(14.4, 20.4, 0, 2.0, 0.85);
+desk(17.0, 20.4, 0, 2.0, 0.85);
+monitor(14.4, 20.2, 0);
+monitor(17.0, 20.2, 0);
+chair(14.4, 21.3, Math.PI);
+chair(17.0, 21.3, Math.PI);
+addBox(1.6, 1.9, 0.6, C.woodDark, 22.4, 0.95, 22.6);
+plant(22.6, 13.4, 0.95);
+sign('OPERATIONS', 14.2, 1.05, 12.16, 3.4, 0.68, { size: 54 });
+
+/* — THE LOUNGE (x 24..36, z 12..24) — */
+sofa(30, 15.4, 0);
+table(30, 17.6, 1.7, 0.9, 0.45);
+chair(32.4, 17.6, -Math.PI / 2);
+plant(34.6, 13.2, 1.05);
+plant(25.2, 22.4, 0.95);
+addBox(5.2, 0.03, 3.6, C.rug, 30, 0.02, 17.2, { cast: false });
+sign('THE LOUNGE', 26.2, 1.05, 12.16, 3.2, 0.66, { size: 54 });
+
+/* — BOSS CABIN (x 12..24, z 0..12) — */
+desk(18, 5.4, 0, 3.0, 1.1);
+monitor(18, 5.2, 0);
+chair(18, 4.1, 0);
+plant(13.0, 1.4, 1.0);
+plant(23.0, 1.4, 1.0);
+addBox(2.4, 0.03, 3.0, C.rug, 18, 0.02, 7.4, { cast: false });
+sign('BOSS CABIN', 18, 1.1, 0.2, 4.0, 0.8, { bg: '#2f5445', size: 60 });
+
+/* — garden corners — */
+plant(3.2, 3.2, 1.3);
+plant(6.4, 5.2, 1.1);
+plant(2.6, 8.2, 1.0);
+plant(30.2, 3.2, 1.3);
+plant(33.6, 5.4, 1.1);
+plant(33.0, 8.6, 1.0);
+addBox(9.0, 0.06, 9.0, 0xdfe6d3, 6, 0.02, 5.4, { cast: false });
+addBox(9.0, 0.06, 9.0, 0xdfe6d3, 30, 0.02, 5.4, { cast: false });
+
+/* ---------------------------------------------------------
+   CHARACTERS
+   --------------------------------------------------------- */
+function makePerson(cfg) {
+  const g = new THREE.Group();
+
+  const legGeo = new THREE.BoxGeometry(0.24, 0.8, 0.28);
+  const legL = new THREE.Group();
+  legL.position.set(-0.15, 0.86, 0);
+  const lm1 = new THREE.Mesh(legGeo, mat(cfg.pants));
+  lm1.position.y = -0.4;
+  legL.add(lm1);
+
+  const legR = new THREE.Group();
+  legR.position.set(0.15, 0.86, 0);
+  const lm2 = new THREE.Mesh(legGeo, mat(cfg.pants));
+  lm2.position.y = -0.4;
+  legR.add(lm2);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.32), mat(cfg.shirt));
+  torso.position.y = 1.2;
+
+  const armGeo = new THREE.BoxGeometry(0.16, 0.62, 0.2);
+  const armL = new THREE.Group();
+  armL.position.set(-0.39, 1.52, 0);
+  const am1 = new THREE.Mesh(armGeo, mat(cfg.shirt));
+  am1.position.y = -0.31;
+  armL.add(am1);
+
+  const armR = new THREE.Group();
+  armR.position.set(0.39, 1.52, 0);
+  const am2 = new THREE.Mesh(armGeo, mat(cfg.shirt));
+  am2.position.y = -0.31;
+  armR.add(am2);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), mat(C.skin));
+  head.position.y = 1.82;
+
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.27, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    mat(cfg.hair || C.hair)
+  );
+  hair.position.y = 1.84;
+
+  g.add(legL, legR, torso, armL, armR, head, hair);
+
+  if (cfg.female) {
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), mat(cfg.hair || C.hair));
+    bun.position.set(0, 1.92, -0.24);
+    g.add(bun);
+  }
+
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+
+  return { group: g, legL, legR, armL, armR, phase: 0, path: [], speed: 2.6, onDone: null };
+}
+
+const visitor = makePerson({ shirt: 0x3f6fd8, pants: 0x2b2f3a });
+visitor.group.position.set(6, 0, 41);
+visitor.group.rotation.y = Math.PI;
+visitor.group.add(makeTag('YOU', '#2f5445'));
+scene.add(visitor.group);
+
+const receptionist = makePerson({ shirt: 0x2f3b46, pants: 0x23262e, female: true });
+receptionist.group.position.set(6, 0, 25.4);
+receptionist.group.add(makeTag('RECEPTIONIST', '#5b564c'));
+scene.add(receptionist.group);
+
+const boss = makePerson({ shirt: 0xf2efe6, pants: 0x2b2f3a });
+boss.group.position.set(18, 0, 3.6);
+boss.group.add(makeTag('ABDUL AHAD', '#2f5445'));
+scene.add(boss.group);
+
+const walkers = [visitor, receptionist];
+
+function walk(p, pts, speed, onDone) {
+  p.path = pts.map(pt => ({ x: pt[0], z: pt[1] }));
+  p.speed = speed || 2.6;
+  p.onDone = onDone || null;
+}
+
+function updateWalkers(dt) {
+  for (const p of walkers) {
+    let moving = false;
+
+    if (p.path.length) {
+      const t = p.path[0];
+      const pos = p.group.position;
+      const dx = t.x - pos.x;
+      const dz = t.z - pos.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist < 0.09) {
+        p.path.shift();
+        if (!p.path.length && p.onDone) {
+          const cb = p.onDone;
+          p.onDone = null;
+          cb();
+        }
+      } else {
+        const step = Math.min(dist, p.speed * dt);
+        pos.x += (dx / dist) * step;
+        pos.z += (dz / dist) * step;
+
+        const targetRot = Math.atan2(dx, dz);
+        let diff = targetRot - p.group.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        p.group.rotation.y += diff * Math.min(1, dt * 12);
+
+        moving = true;
+      }
+    }
+
+    if (moving) {
+      p.phase += dt * 8.4 * (p.speed / 2.6);
+      const s = Math.sin(p.phase) * 0.55;
+      p.legL.rotation.x = s;
+      p.legR.rotation.x = -s;
+      p.armL.rotation.x = -s * 0.8;
+      p.armR.rotation.x = s * 0.8;
+      p.group.position.y = Math.abs(Math.sin(p.phase)) * 0.035;
+    } else {
+      p.legL.rotation.x *= 0.82;
+      p.legR.rotation.x *= 0.82;
+      p.armL.rotation.x *= 0.82;
+      p.armR.rotation.x *= 0.82;
+      p.group.position.y *= 0.8;
+    }
+  }
+}
+
+/* ---------------------------------------------------------
+   ROOMS + PANELS
+   --------------------------------------------------------- */
+const ROOMS = {
+  reception: { center: [6, 30], stand: [6, 28.6], cam: [6, 29.5] },
+  work: { center: [18, 30], stand: [18, 30.6], cam: [18, 29.5] },
+  design: { center: [30, 30], stand: [30, 30.6], cam: [30, 29.5] },
+  meeting: { center: [6, 18], stand: [6, 17.4], cam: [6, 18] },
+  operations: { center: [18, 18], stand: [18, 17.6], cam: [18, 18] },
+  lounge: { center: [30, 18], stand: [30, 18.6], cam: [30, 18] },
+  boss: { center: [18, 6], stand: [18, 8.6], cam: [18, 6.5] }
+};
+
+const PANELS = {
+  reception: `
+    <small class="kicker">01 / RECEPTION</small>
+    <h3>Welcome to the office</h3>
+    <p class="lead">I'm Abdul Ahad — a developer from Bahawalpur, Pakistan. I build websites, Android apps and AI tools end to end, from design and code to launch.</p>
+    <div class="stat-row">
+      <div class="stat"><b>3+</b><span>PROJECTS</span></div>
+      <div class="stat"><b>100%</b><span>SATISFACTION</span></div>
+      <div class="stat"><b>1+</b><span>YEAR CODING</span></div>
+    </div>`,
+  work: `
+    <small class="kicker">02 / WORK STUDIO</small>
+    <h3>Work that speaks.</h3>
+    <a class="proj" href="https://abdul-ahad07.github.io/electraman.pk/" target="_blank" rel="noopener">
+      <img src="assets/work-electraman.jpg" alt="ElectraMan"><div><b>ElectraMan</b><span>ECOMMERCE · 2025</span></div><em>↗</em>
+    </a>
+    <a class="proj" href="https://abdul-ahad07.github.io/mashriqbyahmad/index.html" target="_blank" rel="noopener">
+      <img src="assets/work-mashriq.jpg" alt="Mashriq by Ahmad"><div><b>Mashriq by Ahmad</b><span>WEBSITES · 2025</span></div><em>↗</em>
+    </a>
+    <a class="proj" href="https://abdul-ahad07.github.io/genomelab.pk/" target="_blank" rel="noopener">
+      <img src="assets/work-genomelab.jpg" alt="GenomeLab"><div><b>GenomeLab</b><span>TOOLS · 2025</span></div><em>↗</em>
+    </a>`,
+  design: `
+    <small class="kicker">03 / DESIGN ROOM</small>
+    <h3>More than code. Crafting experiences.</h3>
+    <p class="lead">Clean layouts, responsive interfaces and details that make a website feel alive.</p>
+    <div class="chip-row">
+      <span class="chip">HTML5</span><span class="chip">CSS3</span><span class="chip">JavaScript</span>
+      <span class="chip">Firebase</span><span class="chip">WordPress</span><span class="chip">Figma</span>
+      <span class="chip">Canva</span><span class="chip">Android Studio</span><span class="chip">Gemini</span>
+      <span class="chip">Capacitor</span><span class="chip">Node.js</span><span class="chip">Electron</span>
+    </div>`,
+  meeting: `
+    <small class="kicker">04 / MEETING ROOM</small>
+    <h3>Let's talk about your project.</h3>
+    <p class="lead">Have a website, app or AI tool in mind? Book a meeting — or send the details straight to WhatsApp.</p>
+    <button class="cta" data-action="contact" type="button">Book a meeting ↗</button>`,
+  operations: `
+    <small class="kicker">05 / OPERATIONS</small>
+    <h3>Keep building. Keep shipping.</h3>
+    <div class="timeline">
+      <div class="tl"><b>2023—24</b><p><strong>Website Development</strong>Started with HTML, CSS and JavaScript — built my first responsive websites.</p></div>
+      <div class="tl"><b>2024—25</b><p><strong>App Development</strong>Learned to build Android apps and ship them to real phones.</p></div>
+      <div class="tl"><b>2025—26</b><p><strong>AI Agents Developer</strong>Building AI agents and automation tools for businesses.</p></div>
+    </div>`,
+  lounge: `
+    <small class="kicker">06 / THE LOUNGE</small>
+    <h3>A little about me.</h3>
+    <div class="photo-row">
+      <img src="assets/photo.webp" alt="Abdul Ahad">
+      <p class="lead" style="margin:0">I'm Abdul Ahad — a developer from Bahawalpur, Pakistan. I build websites, Android apps and AI tools end to end, from design and code to launch.</p>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><b>3+</b><span>PROJECTS</span></div>
+      <div class="stat"><b>100%</b><span>SATISFACTION</span></div>
+      <div class="stat"><b>1+</b><span>YEAR CODING</span></div>
+    </div>`,
+  boss: `
+    <small class="kicker">07 / BOSS CABIN</small>
+    <h3>Let's build together.</h3>
+    <p class="lead">Got a website or app in mind? Let's make something people love to use.</p>
+    <div class="links">
+      <a href="mailto:abdulahad6217647@gmail.com">abdulahad6217647@gmail.com <span>↗</span></a>
+      <a href="https://wa.me/923144005234" target="_blank" rel="noopener">WhatsApp · +92 314 4005234 <span>↗</span></a>
+    </div>
+    <button class="cta" data-action="contact" type="button">Start a conversation ↗</button>`
+};
+
+const roomPanel = $('#roomPanel');
+const panelBody = $('#panelBody');
+const toast = $('#toast');
+const toastKicker = $('#toastKicker');
+const toastTitle = $('#toastTitle');
+const toastText = $('#toastText');
+const walkBtn = $('#walkBtn');
+
+function showToast(kicker, title, text) {
+  toastKicker.textContent = kicker;
+  toastTitle.textContent = title;
+  toastText.textContent = text;
+  toast.classList.remove('hide');
+}
+function hideToast() { toast.classList.add('hide'); }
+
+function setWalkBtn(text) {
+  if (!text) { walkBtn.hidden = true; return; }
+  walkBtn.hidden = false;
+  walkBtn.innerHTML = text + ' <span>→</span>';
+}
+
+function setActive(id) {
+  document.querySelectorAll('[data-room]').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-room') === id);
+  });
+}
+
+function openPanel(id) {
+  panelBody.innerHTML = PANELS[id] || '';
+  roomPanel.hidden = false;
+  roomPanel.scrollTop = 0;
+}
+function closePanel() { roomPanel.hidden = true; }
+
+let phase = 'intro1';
+let followVisitor = true;
+
+function selectRoom(id) {
+  phase = 'free';
+  followVisitor = false;
+  hideToast();
+  setWalkBtn(null);
+  setActive(id);
+
+  const r = ROOMS[id];
+  if (r) {
+    walk(visitor, [r.stand], 2.9);
+    camGoal.set(r.cam[0], 0, r.cam[1]);
+  }
+  openPanel(id);
+}
+
+document.querySelectorAll('[data-room]').forEach(btn => {
+  btn.addEventListener('click', () => selectRoom(btn.getAttribute('data-room')));
+});
+$('#brandLink').addEventListener('click', (e) => { e.preventDefault(); selectRoom('reception'); });
+$('#panelClose').addEventListener('click', closePanel);
+
+panelBody.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-action="contact"]');
+  if (b) openContact();
 });
 
-const revealStyle = document.createElement("style");
-revealStyle.textContent = `
-.visible{opacity:1!important;transform:translateY(0)!important}
-`;
-document.head.appendChild(revealStyle);
+/* ---------------------------------------------------------
+   CONTACT MODAL
+   --------------------------------------------------------- */
+const modal = $('#contactModal');
+function openContact() { modal.hidden = false; }
+function closeContact() { modal.hidden = true; }
 
-document.querySelectorAll(".project-card").forEach(card => {
-  card.addEventListener("mousemove", e => {
-    const rect = card.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width - .5;
-    const y = (e.clientY - rect.top) / rect.height - .5;
-    const visual = card.querySelector(".project-visual");
-    visual.style.transform =
-      `perspective(900px) rotateX(${y*-3}deg) rotateY(${x*3}deg) scale(.99)`;
-  });
+$('#modalClose').addEventListener('click', closeContact);
+modal.addEventListener('click', (e) => { if (e.target === modal) closeContact(); });
 
-  card.addEventListener("mouseleave", () => {
-    card.querySelector(".project-visual").style.transform = "";
-  });
+$('#contactForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('#fName').value.trim();
+  const email = $('#fEmail').value.trim();
+  const phone = $('#fPhone').value.trim();
+  const type = $('#fType').value;
+  const budget = $('#fBudget').value;
+  const msg = $('#fMsg').value.trim();
+
+  const text = 'Hi Abdul Ahad, I\'m ' + name + '.\n'
+    + 'Email: ' + email + '\n'
+    + (phone ? 'WhatsApp: ' + phone + '\n' : '')
+    + 'Project: ' + type + '\n'
+    + 'Budget: ' + budget + '\n\n'
+    + msg;
+
+  window.open('https://wa.me/923144005234?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  closeContact();
+  e.target.reset();
 });
 
-document.querySelectorAll(".skill-row").forEach(row => {
-  row.addEventListener("mousemove", e => {
-    const rect = row.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    row.style.background =
-      `radial-gradient(circle at ${x}px 50%,#29251c 0%,#151515 45%,transparent 85%)`;
-  });
+/* ---------------------------------------------------------
+   CLICK ON THE FLOOR → WALK
+   --------------------------------------------------------- */
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const hitPoint = new THREE.Vector3();
 
-  row.addEventListener("mouseleave", () => {
-    row.style.background = "";
-  });
+canvas.addEventListener('pointerdown', (e) => {
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
+    const x = clamp(hitPoint.x, 1.5, 34.5);
+    const z = clamp(hitPoint.z, 1.5, 41);
+    phase = 'free';
+    followVisitor = false;
+    hideToast();
+    setWalkBtn(null);
+    walk(visitor, [[x, z]], 3.2);
+  }
 });
+
+/* ---------------------------------------------------------
+   QUALITY TOGGLE
+   --------------------------------------------------------- */
+const qualityBtn = $('#qualityBtn');
+let highQuality = false;
+
+function applyQuality() {
+  renderer.setPixelRatio(highQuality ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+  renderer.shadowMap.enabled = highQuality;
+  sun.castShadow = highQuality;
+  renderer.shadowMap.needsUpdate = true;
+  scene.traverse(o => { if (o.isMesh && o.material) o.material.needsUpdate = true; });
+  qualityBtn.textContent = highQuality ? 'High' : 'Lightweight';
+}
+qualityBtn.addEventListener('click', () => {
+  highQuality = !highQuality;
+  applyQuality();
+});
+applyQuality();
+
+/* ---------------------------------------------------------
+   INTRO SEQUENCE
+   --------------------------------------------------------- */
+const BOSS_PATH = [[9.4, 25.6], [9.4, 28.4], [6, 28.6], [6, 24], [6, 18], [12, 18], [18, 18], [18, 12], [18, 8.8]];
+const FOLLOW_PATH = [[6, 24], [6, 18], [12, 18], [18, 18], [18, 12], [18, 8.8]];
+
+function startIntro() {
+  phase = 'intro1';
+  showToast('WELCOME', 'Welcome to the office', 'Walking to reception');
+  setWalkBtn('Skip to reception');
+  followVisitor = true;
+
+  walk(visitor, [[6, 38.4], [6, 32], [6, 28.6]], 2.7, onReceptionReached);
+}
+
+function onReceptionReached() {
+  phase = 'intro2';
+  showToast('YOUR VISIT', 'Boss Cabin', 'Follow your receptionist to Boss Cabin');
+  setWalkBtn('Skip visit');
+  followVisitor = true;
+
+  walk(receptionist, BOSS_PATH, 2.6, onBossReached);
+
+  setTimeout(() => {
+    if (phase !== 'intro2') return;
+    walk(visitor, FOLLOW_PATH, 2.6, null);
+  }, 1300);
+}
+
+function onBossReached() {
+  phase = 'done';
+  showToast('YOUR VISIT', 'Boss Cabin', 'Please step inside.');
+  setWalkBtn(null);
+  followVisitor = false;
+  camGoal.set(18, 0, 7.5);
+  setTimeout(() => {
+    hideToast();
+    setActive('boss');
+    openPanel('boss');
+  }, 1700);
+}
+
+walkBtn.addEventListener('click', () => {
+  if (phase === 'intro1') {
+    visitor.group.position.set(6, 0, 28.6);
+    visitor.path = [];
+    onReceptionReached();
+  } else if (phase === 'intro2') {
+    visitor.path = [];
+    receptionist.path = [];
+    visitor.group.position.set(18, 0, 8.8);
+    receptionist.group.position.set(18, 0, 8.2);
+    visitor.group.rotation.y = Math.PI;
+    receptionist.group.rotation.y = Math.PI;
+    onBossReached();
+  }
+});
+
+/* ---------------------------------------------------------
+   RENDER LOOP
+   --------------------------------------------------------- */
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  updateWalkers(dt);
+
+  if (followVisitor) {
+    camGoal.set(visitor.group.position.x, 0, visitor.group.position.z + 1.5);
+  }
+
+  camTarget.lerp(camGoal, 1 - Math.exp(-dt * 2.2));
+  camera.position.copy(camTarget).addScaledVector(CAM_DIR, 120);
+  camera.lookAt(camTarget);
+
+  renderer.render(scene, camera);
+}
+
+/* first frame + loader off + intro */
+renderer.render(scene, camera);
+requestAnimationFrame(() => {
+  $('#loader').classList.add('done');
+  setTimeout(() => { $('#loader').style.display = 'none'; }, 600);
+  startIntro();
+});
+animate();
+
+/* debug hook */
+window.__office = { visitor, receptionist, boss, ROOMS, getPhase: () => phase };
