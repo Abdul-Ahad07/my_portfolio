@@ -332,3 +332,83 @@ a{color:inherit;text-decoration:none}
   .room-picker h2{font-size:18px}
   .picker-grid button{font-size:11.5px;padding:9px 10px}
 }
+
+/* ==========================================================
+   VISIT COUNTER + MILI AI PROMO
+   ========================================================== */
+.visit-badge{
+  position:fixed;left:50%;top:14px;transform:translateX(-50%);
+  z-index:42;
+  padding:6px 12px;border-radius:99px;
+  border:1px solid rgba(27,26,23,.16);
+  background:rgba(255,255,255,.85);
+  font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#5b564c;
+  backdrop-filter:blur(6px);
+  pointer-events:none;
+}
+.visit-badge.back{
+  color:#2f5445;border-color:rgba(47,84,69,.45);
+  box-shadow:0 0 18px rgba(143,174,155,.5);
+  animation:badge-in .5s ease both;
+}
+@keyframes badge-in{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* MILI AI special promo card */
+.mili-promo{
+  position:fixed;right:20px;bottom:20px;z-index:44;
+  width:min(280px,calc(100vw - 32px));
+  display:block;
+  padding:16px 18px 15px;
+  border-radius:16px;
+  border:1px solid rgba(47,84,69,.55);
+  background:linear-gradient(135deg,#ffffff 0%,#f3efe3 55%,#e9e0c9 100%);
+  box-shadow:0 16px 40px rgba(30,25,15,.22), 0 0 0 1px rgba(197,180,126,.35);
+  transition:transform .25s ease, box-shadow .25s ease;
+  animation:promo-pulse 3s ease-in-out infinite;
+}
+.mili-promo:hover{
+  transform:translateY(-4px);
+  box-shadow:0 22px 48px rgba(30,25,15,.3), 0 0 0 1px rgba(197,180,126,.6);
+}
+@keyframes promo-pulse{
+  0%,100%{box-shadow:0 16px 40px rgba(30,25,15,.22), 0 0 0 1px rgba(197,180,126,.35)}
+  50%{box-shadow:0 16px 44px rgba(30,25,15,.26), 0 0 0 2px rgba(197,180,126,.7)}
+}
+.mili-badge{
+  position:absolute;top:12px;right:14px;
+  padding:3px 9px;border-radius:99px;
+  background:#2f5445;color:#f3ecdf;
+  font-size:9px;letter-spacing:.16em;font-weight:700;
+  animation:badge-blink 1.8s ease-in-out infinite;
+}
+@keyframes badge-blink{0%,100%{opacity:1}50%{opacity:.5}}
+.mili-promo small{display:block;font-size:9px;letter-spacing:.2em;color:#8a8374;margin-bottom:4px}
+.mili-promo b{display:block;font-family:var(--serif);font-weight:600;font-size:26px;line-height:1.05;letter-spacing:-.01em}
+.mili-sub{display:block;margin-top:6px;font-size:12px;line-height:1.5;color:#5b564c}
+.mili-sub em{font-style:normal;color:#2f5445;font-weight:600}
+
+.picker-promo{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:10px;padding:10px 12px;border-radius:10px;
+  background:#2f5445;color:#f3ecdf;
+  font-size:11px;letter-spacing:.04em;
+  transition:background .2s,transform .2s;
+}
+.picker-promo b{font-weight:600;letter-spacing:.06em;white-space:nowrap}
+.picker-promo:hover{background:#3a6a57;transform:translateY(-1px)}
+
+@media (max-width:760px){
+  .visit-badge{top:56px;font-size:9px;padding:5px 10px}
+  .mili-promo{right:12px;bottom:12px;padding:13px 14px 12px;width:min(240px,calc(100vw - 24px))}
+  .mili-promo b{font-size:22px}
+  .mili-sub{font-size:11px}
+}
+
+.panel-promo{
+  display:block;margin-top:14px;padding:12px 14px;border-radius:12px;
+  background:#2f5445;color:#f3ecdf;
+  transition:background .2s,transform .2s;
+}
+.panel-promo b{display:block;font-family:var(--serif);font-size:20px;font-weight:600}
+.panel-promo span{display:block;font-size:12px;line-height:1.5;opacity:.85;margin-top:2px}
+.panel-promo:hover{background:#3a6a57;transform:translateY(-1px)}

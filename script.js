@@ -524,6 +524,10 @@ sign('ABDUL AHAD', 2.9, 1.02, 24.16, 3.8, 0.72, { bg: '#2f5445', size: 56 });
 sign('THE OFFICE', 6, 1.85, 36.2, 4.2, 0.78, { bg: '#2f5445', size: 56 });
 sign('INTERACTIVE 3D PORTFOLIO', 6, 1.32, 36.2, 3.6, 0.34, { bg: '#8fae9b', size: 30 });
 
+/* MILI AI billboard beside the entrance */
+sign('MILI AI  ↗', 10.6, 1.12, 36.2, 2.4, 0.62, { bg: '#c5b47e', fg: '#2f5445', size: 58 });
+sign('abdul-ahad07.github.io', 10.6, 0.7, 36.2, 2.6, 0.34, { bg: '#2f5445', size: 28 });
+
 /* — WORK STUDIO (x 12..24, z 24..36) — */
 desk(15.2, 28.4, 0, 2.2, 0.9);
 desk(18, 28.4, 0, 2.2, 0.9);
@@ -765,7 +769,11 @@ const PANELS = {
       <div class="stat"><b>3+</b><span>PROJECTS</span></div>
       <div class="stat"><b>100%</b><span>SATISFACTION</span></div>
       <div class="stat"><b>1+</b><span>YEAR CODING</span></div>
-    </div>`,
+    </div>
+    <a class="panel-promo" href="https://abdul-ahad07.github.io/" target="_blank" rel="noopener">
+      <b>MILI AI</b>
+      <span>My flagship AI assistant for Android &amp; Windows — visit the website ↗</span>
+    </a>`,
   work: `
     <small class="kicker">02 / WORK STUDIO</small>
     <h3>Work that speaks.</h3>
@@ -1142,3 +1150,23 @@ animate();
 
 /* debug hook */
 window.__office = { visitor, receptionist, boss, ROOMS, findPath, getPhase: () => phase, blockedAt: (x, z) => !isFree(Math.floor(x / CELL), Math.floor(z / CELL)) };
+
+/* ---------------------------------------------------------
+   VISIT COUNTER (pure JS, localStorage) — shared across all my sites
+   --------------------------------------------------------- */
+(function () {
+  const badge = document.getElementById('visitBadge');
+  if (!badge) return;
+  try {
+    const key = 'office_visits';
+    const n = parseInt(localStorage.getItem(key) || '0', 10) + 1;
+    localStorage.setItem(key, String(n));
+    badge.textContent = n >= 2
+      ? 'WELCOME BACK · VISIT ' + String(n).padStart(2, '0')
+      : 'VISIT ' + String(n).padStart(2, '0');
+    badge.classList.toggle('back', n >= 2);
+    badge.hidden = false;
+  } catch (e) {
+    /* storage blocked — ignore */
+  }
+})();
